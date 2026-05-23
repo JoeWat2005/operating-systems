@@ -1,0 +1,3 @@
+80 /usr/lib/firefox/firefox-bin
+80 /usr/bin/inetutils-telnet
+80 /usr/bin/wget

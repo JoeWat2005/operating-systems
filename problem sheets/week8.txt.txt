@@ -1,0 +1,86 @@
+1) The ____ of a process contains temporary data such as function parameters, return 
+addresses, and local variables.  
+A)  text section 
+B)  data section 
+C)  program counter 
+D)  stack 
+ 
+2) The list of processes waiting for a particular I/O device is called a(n) ____. 
+A)  standby queue 
+B)  device queue 
+C)  ready queue 
+D)  interrupt queue 
+ 
+3) The _____________ refers to the number of processes in memory. 
+A)  process count 
+B)  degree of multiprogramming 
+C)  CPU scheduler 
+ 
+4) When a child process is created, which of the following is a possibility in terms of the 
+execution or address space of the child process? 
+A)  The child process runs concurrently with the parent. 
+B)  The child process has a new program loaded into it. 
+C)  The child is a duplicate of the parent. 
+D)  All of the above 
+ 
+5) A _________________ saves the state of the currently running process and restores 
+the state of the next process to run. 
+A) save-and-restore 
+B) state switch 
+C) context switch 
+D) none of the above 
+ 
+6) A process may transition to the Ready state by which of the following actions? 
+A) Completion of an I/O event 
+B) Awaiting its turn on the CPU 
+C) Newly-admitted process 
+D) All of the above 
+ 
+7) A process that has terminated, but whose parent has not yet called wait(), is known as 
+a ________ process. 
+A) zombie 
+B) orphan 
+C) terminated 
+D) init 
+ 
+h) The _______ process is assigned as the parent to orphan processes. 
+A) zombie 
+B) init 
+C) main 
+D) renderer 
+ 
+ 
+8) When a process creates a new process using the fork() operation, which of the 
+following state is shared between the parent process and the child process? 
+a. Stack 
+b. Heap  
+c. Shared memory segments 
+  
+9) Which of the following scheduling algorithms could result in starvation?  
+a. First-come, first-served  
+b. Shortest job first  
+c. Round robin  
+d. Priority
+
+10) The total number of child processes created by the following code (excluding Parent) 
+is
+
+for (i = 0; i < n; i++)  
+ fork();
+ 
+(A) n 
+(B) 2^n – 1 
+(C) 2^n 
+(D) 2^(n+1) – 1; 
+ 
+ 
+2. True/False   
+ 
+a) All processes in UNIX first translate to a zombie process upon termination. 
+ 
+ 
+b) The difference between a program and a process is that a program is an active entity 
+while a process is a passive entity. 
+ 
+ 
+c) The exec() system call creates a new process. 

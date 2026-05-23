@@ -1,0 +1,14 @@
+- Is it a good idea to have access to peripheral devices as part of a
+  critical section?
+
+- Are race conditions possible if there is only one process running at
+  the same time?
+
+- Can the C-compiler find race conditions?
+
+- Is it possible for testing to show the absence of race conditions?
+
+- A program has no deadlock when only function 1 or function 2, but
+  never function 1 and function 2, are executed. Can you guarantee
+  that the program still has no deadlock when function and function 2
+  are both executed?
