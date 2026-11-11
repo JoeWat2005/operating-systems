@@ -1,10 +1,97 @@
-# Operating Systems & Systems Programming — Exam Cheat Sheet
+# Operating systems and systems programming
 
-Compiled from every lecture (weeks 1–5, os_03–os_10), every problem sheet, every code example (including the unpacked archives), three years of past papers (2022/23, 2023/24, 2024/25), and the two assignment specs + solutions (ex1 firewall server, ex2 kernel firewall extension).
+Revision notes and example code for a university operating systems module, covering C programming, concurrency, kernel modules and device drivers, scheduling, memory management, synchronisation and file systems.
 
----
+## Context
 
-## 0. Exam Priorities (do these first)
+Revision material for the Operating Systems and Systems Programming module at the University of Birmingham. The exam cheat sheet in this README is my own summary, written while revising from the module's lectures, problem sheets, past papers and exercises. The folders hold that course material, the exercise briefs and solutions, and the module's example code.
+
+## Topics covered
+
+- Computer architecture and number systems
+- C programming: types, pointers, arrays and strings, memory layout, dynamic memory, structs and linked lists, file I/O, the preprocessor, Makefiles and common bugs
+- Threads and concurrency: pthreads, race conditions, mutexes, condition variables, read-write locks, deadlock and TCP sockets
+- Operating system structure: privilege modes, system calls, interrupts, kernel architectures and virtualisation
+- Kernel programming: loadable modules, copying data between kernel and user space, kernel locking and the `/proc` file system
+- Device drivers: character devices, `file_operations` and interrupt handling
+- Processes: process states, the process control block, `fork`, `exec` and `wait`, inter-process communication and context switches
+- CPU scheduling: FCFS, SJF, SRTF, round robin, priority and multiprocessor scheduling
+- Memory management: paging, segmentation, virtual memory, page replacement and thrashing
+- Synchronisation: critical sections, Peterson's algorithm, semaphores, producer/consumer and readers/writers
+- File systems: allocation methods, FAT, journalling, disk access and the Linux VFS
+- Features specific to Android
+
+## Tools
+
+- C, built with GCC and Make (the user-space Makefiles compile with `-Wall -Werror`)
+- POSIX threads and sockets
+- Linux loadable kernel modules, built with the kernel's own build system (kbuild)
+
+## Building and running the examples
+
+The code targets Linux and was written for the Linux virtual machine used on the module. You need GCC and Make, and for the kernel modules, the headers for the running kernel (the Makefiles build against ``/lib/modules/`uname -r`/build``). The repository doesn't record compiler or kernel versions.
+
+User-space examples are built with the Makefile in their folder. For example, the threaded buffer server and its client in `code/`:
+
+```sh
+cd code
+make
+./bufferServer 5000
+```
+
+Then, in a second terminal:
+
+```sh
+cd code
+./client localhost 5000
+```
+
+The client asks for a message, sends it and prints the reply. The server stores each message in a shared circular buffer and replies `Entry added`, or `Buffer full`. Sending `R` takes the oldest entry out of the buffer and returns it.
+
+The other user-space Makefiles are in `code/week3_hello_makefile`, `code/week4_sockets/week4_sockets`, `code/week4_server_threaded/week4_server_threaded` and `code/week8_processes/week8_processes`. The single-file examples at the top of `code/` (`week2_*.c`, `week3_*.c` and `week4_*.c`) have no Makefile.
+
+Kernel modules are built with `make` and loaded with `insmod`:
+
+```sh
+cd code/modules/modules
+make
+sudo insmod helloWorld.ko
+dmesg | tail
+sudo rmmod helloWorld
+```
+
+The same build and load steps apply in `code/procFile/procFile`, `code/memory/memory` and `code/week10_deviceDriver/week10_deviceDriver`, whose Makefile also builds the `ioctl` client. `helloWorldPlusSymbol.ko` reads an external symbol, `foo`, that no module in this repository exports.
+
+There are no tests or test scripts.
+
+## Project structure
+
+```text
+operating-systems/
+├── README.md                   # this overview and the exam cheat sheet
+├── CLAUDE.md                   # guidance for an AI coding assistant working in this folder
+├── code/                       # the module's example programs
+│   ├── Makefile                # builds bufferServer, bufferServerFaulty and client
+│   ├── *.c                     # buffer server and client, plus single-file examples from weeks 2 to 4
+│   ├── week3_hello_makefile/   # a two-file program built with make
+│   ├── week4_sockets/          # simple TCP server and client
+│   ├── week4_server_threaded/  # threaded TCP server (an identical copy is in "week4_server_threaded (1)")
+│   ├── week8_processes/        # fork, exec, threads and races
+│   ├── modules/                # minimal kernel modules
+│   ├── procFile/               # kernel module with a /proc file
+│   ├── memory/                 # kernel module that passes data to user space
+│   └── week10_deviceDriver/    # character device driver and ioctl client
+├── assignmentns/               # exercise briefs (PDF) and solutions
+├── lectures/                   # lecture slides (PDF)
+├── past papers/                # past exam papers, 2022-23 to 2024-25 (PDF)
+└── problem sheets/             # practice questions, worked solutions and weekly question sets
+```
+
+## Revision notes
+
+The rest of this README is my exam cheat sheet, organised by topic rather than by week. Part 15 lists what each example in `code/` demonstrates.
+
+### 0. Exam Priorities (do these first)
 
 | # | Topic | Marks/yr | Recurring? |
 |---|---|---|---|
@@ -26,9 +113,9 @@ Compiled from every lecture (weeks 1–5, os_03–os_10), every problem sheet, e
 
 ---
 
-# Part 1 — Computer Architecture (Week 1)
+## Part 1 — Computer Architecture (Week 1)
 
-## von Neumann architecture
+### von Neumann architecture
 Three components on a shared bus:
 1. **CPU** (Control Unit + ALU + Registers)
 2. **Memory** (stores both instructions and data — "stored-program computer")
@@ -40,17 +127,17 @@ Program execution flow for `c = a + b`:
 3. CU commands ALU to add.
 4. CU copies result from ALU register to memory.
 
-## Inside the CPU
+### Inside the CPU
 - **ALU** = arithmetic & logic circuits (+, −, ×, ÷, =, <, >, &&, ||).
 - **Control Unit** decides order of execution and fetches operands.
 - **Registers** = tiny ultra-fast storage next to ALU. Memory access ≈ 100 ns; register access ≈ 0.5 ns (200× faster). Registers avoid repeated memory reads/writes in compound expressions.
 
-## Memory
+### Memory
 - Addressable cells, addresses `0 .. N-1`. Each cell holds one byte.
 - CPU sends `<address, read/write>` to the **MMU**, which performs the access.
 - Programmer perspective: array of bytes; pointers in C are just memory addresses.
 
-## Latency numbers every programmer should know
+### Latency numbers every programmer should know
 ```
 Register / L1 cache         0.5  ns
 Main memory               100    ns
@@ -63,7 +150,7 @@ Read 1 MB from HDD  20,000,000  ns =  20 ms
 CA→NL→CA roundtrip 150,000,000  ns = 150 ms
 ```
 
-## Number systems
+### Number systems
 - **Decimal** base-10; digits 0–9.
 - **Binary** base-2; bit = digit; byte = 8 bits. `0b1110 = 8+4+2 = 13`.
 - **Hex** base-16; digits 0–9, A–F. Each hex digit = 4 bits / one nibble. `0xA3B = 10·256 + 3·16 + 11 = 2683`.
@@ -71,9 +158,9 @@ CA→NL→CA roundtrip 150,000,000  ns = 150 ms
 
 ---
 
-# Part 2 — C Programming
+## Part 2 — C Programming
 
-## 2.1 Program structure
+### 2.1 Program structure
 ```c
 #include <stdio.h>            // pre-defined library functions
 
@@ -84,7 +171,7 @@ int main(int argc, char **argv) {
 ```
 Execution begins at `main`. `argc` includes the program name; `argv[0]` = program name.
 
-## 2.2 Built-in types
+### 2.2 Built-in types
 
 | Type | 64-bit size | Range |
 |---|---|---|
@@ -108,7 +195,7 @@ Stored in read-only segment — modifying causes segfault if forced.
 
 Uninitialised variables hold **garbage**, not zero.
 
-## 2.3 printf / scanf
+### 2.3 printf / scanf
 
 ```c
 printf("%d %c %f", n, c, f);
@@ -127,7 +214,7 @@ scanf("%s", buf);            // buf is already an address
 
 `%s` in scanf reads until whitespace (`scanf("%s", a)` on input `"Comp Sc"` stores `"Comp"` only).
 
-## 2.4 Control flow
+### 2.4 Control flow
 
 ```c
 if (...) { } else if (...) { } else { }
@@ -146,12 +233,12 @@ continue;   // skip to next loop iteration
 break;      // exit innermost loop / switch
 ```
 
-## 2.5 Operator precedence (high → low, abridged)
+### 2.5 Operator precedence (high → low, abridged)
 `++ -- () [] . ->` (postfix) → `++ -- + - ! ~ (cast) * & sizeof` (unary, right-assoc) → `* / %` → `+ -` → `<< >>` → `< <= > >=` → `== !=` → `&` → `^` → `|` → `&&` → `||` → `?:` → `= += -= *= /= ...` (right-assoc) → `,`.
 
 `*p = *p + 10` is `(*p) = (*p) + 10` because `*` binds tighter than `+`.
 
-## 2.6 Arrays
+### 2.6 Arrays
 
 ```c
 int a[4] = {2,5,3,7};                 // length 4, indices 0..3
@@ -161,7 +248,7 @@ int n; scanf("%d",&n); int c[n];      // VLA — works since C99 (limited size)
 
 Stored **sequentially** in memory; `a[i]` is `*(a+i)`. Compiler does **not** bound-check — out-of-bounds is undefined behaviour (segfault, garbage, or anything else).
 
-## 2.7 Strings
+### 2.7 Strings
 
 A string is a `char` array terminated by `'\0'` (NUL):
 ```
@@ -183,7 +270,7 @@ Length 7, but storage is 8 bytes.
 
 Use `strncpy`/`strlcpy` to avoid buffer overflow; Java prevents this at compile/runtime, C does not.
 
-## 2.8 Undefined behaviour (UB)
+### 2.8 Undefined behaviour (UB)
 Causes:
 - Out-of-bounds array access
 - Signed integer overflow
@@ -191,9 +278,9 @@ Causes:
 - Dereferencing freed/NULL pointer
 - Uninitialised variable use
 
-Effect: anything can happen — silent corruption, segfault, security exploit, "format your hard drive". **2025 Q1c (6 marks): why is UB dangerous?** Answer: optimiser may delete safety checks; behaviour depends on compiler/run; can be exploited (buffer-overflow → arbitrary code execution).
+Effect: anything can happen — silent corruption, segfault, security exploit, "format your hard drive". **Why UB is dangerous:** optimiser may delete safety checks; behaviour depends on compiler/run; can be exploited (buffer-overflow → arbitrary code execution).
 
-## 2.9 Pointers
+### 2.9 Pointers
 
 ```c
 int c = 5;
@@ -217,12 +304,12 @@ int     *pi = &i;          // *pi = 0xAABBCCDD
 long long *pl = (long long*)&i;   // reads past i — undefined
 ```
 
-### Common pointer pitfalls
+#### Common pointer pitfalls
 - `int *p = 100;` is *not* "set what p points to" — it sets p to address 100 (garbage). Need `int x = 100; int *p = &x;`.
 - Pointer assignment is **shallow** — both pointers now alias the same object.
 - Returning a pointer to a local variable is a bug: the stack frame is reclaimed.
 
-## 2.10 Arrays ↔ pointers
+### 2.10 Arrays ↔ pointers
 
 An array name decays to a pointer to its first element:
 ```c
@@ -232,7 +319,7 @@ int *p = a;       // same as &a[0]
 ```
 For 2D arrays `int a[R][C]`, memory is **row-major** (row 0, then row 1, …). `&a[0][0]` gives a flat `int *`. `int *p = a;` produces a compiler warning ("incompatible pointer type") because `a` decays to `int(*)[C]`.
 
-## 2.11 Memory layout of a C program
+### 2.11 Memory layout of a C program
 
 ```
 HIGH ADDRESS
@@ -254,7 +341,7 @@ HIGH ADDRESS
 LOW ADDRESS
 ```
 
-## 2.12 Stack frames during function calls
+### 2.12 Stack frames during function calls
 
 For `c = foo2(a, b);` calling into `foo2`:
 1. Push parameters `a`, `b` onto the stack (copy).
@@ -265,7 +352,7 @@ For `c = foo2(a, b);` calling into `foo2`:
 
 Local variables die when the frame is released → **never return a pointer to a local**.
 
-## 2.13 Scope and lifetime
+### 2.13 Scope and lifetime
 
 | Variable | Stored in | Lifetime | Visible to |
 |---|---|---|---|
@@ -283,7 +370,7 @@ foo(int b){
 }
 ```
 
-## 2.14 Pass-by-value vs pass-by-reference
+### 2.14 Pass-by-value vs pass-by-reference
 
 ```c
 void swap_v(int x, int y){ int t=x; x=y; y=t; }      // no effect on caller
@@ -297,7 +384,7 @@ typedef struct { int l[512]; int r[512]; } audio_t;   // 4 KB
 void amp(audio_t *in){ in->l[0] *= 2; }               // 8-byte ptr on stack, not 4 KB
 ```
 
-## 2.15 Dynamic memory (`<stdlib.h>`)
+### 2.15 Dynamic memory (`<stdlib.h>`)
 
 ```c
 int *p = (int *)malloc(N * sizeof(int));
@@ -315,14 +402,14 @@ Rules:
 - Never use a pointer after `free` (**use-after-free**).
 - Never free twice (**double free** corrupts heap metadata; crash or security hole).
 
-### Detecting leaks
+#### Detecting leaks
 ```
 gcc -g program.c -o program
 valgrind --leak-check=full ./program
 ```
 Look for `definitely lost: N bytes`. Output `still reachable` may be benign but `definitely/indirectly lost` is the bug.
 
-## 2.16 Functions
+### 2.16 Functions
 
 ```c
 return_type name(arg_type1 arg1, ...) {
@@ -339,7 +426,7 @@ use(cb);
 ```
 - Used for callbacks (e.g. `qsort` comparison), event handlers, library APIs.
 
-## 2.17 Structs
+### 2.17 Structs
 
 ```c
 typedef struct {
@@ -354,7 +441,7 @@ pp->x = 4;        // shortcut for (*pp).x
 ```
 Layout is contiguous (with possible padding for alignment). C has no methods, no constructors — initialisation is manual or via designated initialiser `(Point){.x=2,.y=3}`.
 
-## 2.18 Linked lists (the bug-magnet from past papers)
+### 2.18 Linked lists (the bug-magnet from past papers)
 
 ```c
 typedef struct node {
@@ -376,7 +463,7 @@ Memory picture:
 head ──► [4 | ●]──► [5 | NULL]
 ```
 
-## 2.19 File I/O (`<stdio.h>`)
+### 2.19 File I/O (`<stdio.h>`)
 
 ```c
 FILE *fp = fopen("a.txt", "r");
@@ -410,7 +497,7 @@ ssize_t r = getline(&line, &n, stdin);   // allocates! must free(line)
 
 `EOF` is `int`, not `char` — store `getc` result in an `int`.
 
-## 2.20 Preprocessor
+### 2.20 Preprocessor
 
 ```c
 #include <stdio.h>          // angle = system
@@ -431,7 +518,7 @@ ssize_t r = getline(&line, &n, stdin);   // allocates! must free(line)
 #endif
 ```
 
-## 2.21 Makefile
+### 2.21 Makefile
 
 ```makefile
 target: dep1 dep2 dep3
@@ -453,7 +540,7 @@ clean:
 	rm -f *.o prog
 ```
 
-## 2.22 The C bug-finding catalogue (memorise — appears every year)
+### 2.22 The C bug-finding catalogue (memorise — appears every year)
 
 1. **Returning a pointer to a local** — stack-frame dies on return.
 2. **Use-after-free** — `free(p); … *p; …` is UB.
@@ -470,13 +557,13 @@ clean:
 
 ---
 
-# Part 3 — Threading & Concurrency (Weeks 4–5)
+## Part 3 — Threading & Concurrency (Weeks 4–5)
 
-## 3.1 Multicore architecture
+### 3.1 Multicore architecture
 
 CPU clock plateaued ~2003 at ~4 GHz → industry switched to multi-core. Each core has private L1 (often private L2); L3 + DRAM shared. **Cache coherence**: when the same variable is cached in multiple cores' caches, hardware (MESI etc.) keeps copies in sync — but performance suffers if writes ping-pong between cores ("false sharing").
 
-## 3.2 Process vs thread
+### 3.2 Process vs thread
 
 A **process** has: text, data, heap, stack, open files, PID, register state.
 **Threads** within a process share text/data/heap/files but **each has its own stack & registers**.
@@ -486,7 +573,7 @@ Concurrency vs parallelism:
 - **Parallel** = literally simultaneous (multiple cores).
 - Parallel ⊂ Concurrent.
 
-## 3.3 pthreads API (`#include <pthread.h>`, link `-lpthread`)
+### 3.3 pthreads API (`#include <pthread.h>`, link `-lpthread`)
 
 ```c
 int pthread_create(pthread_t *tid, const pthread_attr_t *attr,
@@ -508,7 +595,7 @@ Other API:
 - `pthread_mutex_trylock` — returns nonzero (busy) instead of blocking.
 - `pthread_mutex_destroy` for dynamically initialised mutexes.
 
-## 3.4 Race condition (canonical example)
+### 3.4 Race condition (canonical example)
 
 ```c
 volatile int g = 0;
@@ -516,9 +603,9 @@ void *inc(void*){ for(int i=0;i<100000;i++) g++; return NULL; }
 ```
 Two threads run `inc` concurrently. `g++` decomposes into `LOAD/INC/STORE` → interleavings lose updates → final `g` < 200000. Fix: protect with mutex (see `code/week4_mutex.c`).
 
-**2023 Q1a (4 marks)**: a pthread loop passes `&i` (the loop variable) to every thread. All threads share the same `i` → race. Fix: malloc a fresh int per thread or cast `(void*)(intptr_t)i`.
+**Classic bug**: a pthread loop passes `&i` (the loop variable) to every thread. All threads share the same `i` → race. Fix: malloc a fresh int per thread or cast `(void*)(intptr_t)i`.
 
-## 3.5 Condition variables
+### 3.5 Condition variables
 
 A condition variable lets a thread sleep on a condition while atomically releasing a mutex:
 ```c
@@ -542,7 +629,7 @@ pthread_mutex_unlock(&m);
 **Why `while` not `if`**: spurious wake-ups occur; another thread may have changed state.
 **Why hold the mutex**: avoids the **missing-wakeup problem** (signal lost between condition check and sleep).
 
-## 3.6 Read-write locks
+### 3.6 Read-write locks
 
 Multiple readers may hold concurrently, but writers are exclusive:
 ```c
@@ -552,7 +639,7 @@ pthread_rwlock_wrlock(&l); /* write*/ pthread_rwlock_unlock(&l);
 ```
 Use when reads ≫ writes. Naive implementations can **starve writers**.
 
-## 3.7 Concurrent linked list — three strategies
+### 3.7 Concurrent linked list — three strategies
 
 | Strategy | Parallelism | Code complexity |
 |---|---|---|
@@ -560,7 +647,7 @@ Use when reads ≫ writes. Naive implementations can **starve writers**.
 | One mutex per node (hand-over-hand: lock next before unlocking current) | High | Very complex, error-prone |
 | Read-write lock for whole list | Many readers OR one writer | Simple |
 
-## 3.8 Deadlock (4 necessary conditions)
+### 3.8 Deadlock (4 necessary conditions)
 
 1. **Mutual exclusion** — resources held exclusively.
 2. **Hold and wait** — thread holds one resource and waits for another.
@@ -573,7 +660,7 @@ T1: lock(A); lock(B);   T2: lock(B); lock(A);
 ```
 Fixes: consistent lock order (always A before B); `trylock` with backoff; **lock hierarchy**.
 
-## 3.9 Sockets (TCP)
+### 3.9 Sockets (TCP)
 
 Server (`socket → bind → listen → accept` loop):
 ```c
@@ -607,16 +694,16 @@ while (1) {
 ```
 Detached threads auto-clean (no join needed). Each request gets its own thread → one slow client cannot block others.
 
-## 3.10 The mutex template for "maximise parallelism"
+### 3.10 The mutex template for "maximise parallelism"
 
 From past-paper solutions:
 1. **Identify the critical section** = smallest block that touches shared state and breaks invariants if interleaved.
-2. **Use ONE mutex** if all paths touch the same state. Separate mutexes per function do *not* prevent the race (2023 Q2b).
+2. **Use ONE mutex** if all paths touch the same state. Separate mutexes per function do *not* prevent the race.
 3. **Unlock on every return path** — common bug: `return count == 0; pthread_mutex_unlock(...);` — the unlock is dead code.
 4. **Use RWLock** when one path reads and another writes (readers ≫ writers).
 5. **Do as little as possible inside the lock**: pre-allocate buffers *before* the lock; copy data out; unlock; then do slow work (user I/O, syscalls).
 
-Template (producer/consumer, 2025 Q2b):
+Template (producer/consumer):
 ```c
 pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
 
@@ -637,16 +724,16 @@ void consumer(void) {
 
 ---
 
-# Part 4 — Operating Systems Core
+## Part 4 — Operating Systems Core
 
-## 4.1 OS structure & boot
+### 4.1 OS structure & boot
 
 - An OS is a **resource allocator** + **control program**.
 - Boot: firmware/BIOS → loads kernel from disk → kernel initialises devices and starts `init` (PID 1) → user space.
 - Computer organisation: CPU + device controllers on a shared bus; controllers have local buffers; **interrupts** signal completion.
 - **Storage hierarchy** (fast/small/expensive → slow/big/cheap): registers → cache → main memory (volatile) → disk (non-volatile).
 
-## 4.2 Privilege modes
+### 4.2 Privilege modes
 
 - CPU **mode bit**: 0 = kernel (privileged), 1 = user (restricted).
 - User mode cannot directly execute privileged instructions (disable interrupts, set timer, access I/O ports, modify page tables, etc.).
@@ -666,37 +753,37 @@ void consumer(void) {
 | Switch user→kernel mode | YES (only via trap) |
 | Access I/O device | YES |
 
-## 4.3 System calls
+### 4.3 System calls
 
 - A **library call** is a normal user-space function (e.g. `strlen`).
 - A **system call** crosses into the kernel (e.g. `read`, `write`, `fork`).
 - C library wraps each syscall; e.g. `printf` ultimately calls `write` → trap → kernel.
-- **2025 Q2d** (6 marks): is `printf`/`scanf` free of syscalls? **No** — both end up issuing `write`/`read` syscalls; the console is a kernel-owned resource.
+- Are `printf`/`scanf` free of syscalls? **No** — both end up issuing `write`/`read` syscalls; the console is a kernel-owned resource.
 
 Examples (POSIX): `open`, `read`, `write`, `close`, `fork`, `exec`, `wait`, `exit`, `pipe`, `mmap`, `chmod`, `ioctl`, `getpid`.
 Windows equivalents (Win32): `CreateProcess`, `ReadFile`, `WriteFile`, `CloseHandle`, `WaitForSingleObject`.
 
-## 4.4 Interrupts & traps
+### 4.4 Interrupts & traps
 
 - **Interrupt**: hardware-generated; vectors to an ISR via the interrupt vector table.
 - **Trap / exception**: software-generated (syscall, divide-by-zero, page fault, segfault).
 - During an ISR, interrupts of equal or lower priority are usually disabled.
 - ISRs must be **short**; they can preempt process-context code and cannot sleep.
 
-## 4.5 OS architectures
+### 4.5 OS architectures
 
 - **Monolithic** (traditional UNIX): all OS services in one privileged address space.
 - **Modular** (Linux today): monolithic kernel + loadable modules. Modules still run privileged — a buggy module = kernel panic.
 - **Microkernel** (MINIX, L3/L4): only minimal services in kernel; drivers/file systems run as user-space servers communicating via message passing. Smaller TCB, fault isolation, easier porting; cost = IPC overhead.
 
-## 4.6 Virtualisation
+### 4.6 Virtualisation
 
 - **Full virtualisation** (VMware): unmodified guest OS; hypervisor rewrites privileged instructions in the guest at runtime to trap safely.
 - **Para-virtualisation** (Xen): guest kernel is modified to call into the hypervisor explicitly → less overhead.
 - **Emulation** (QEMU, Bochs): simulates CPU instructions in software → cross-architecture, very slow.
 - **OVF** = Open Virtualisation Format (portable VM image).
 
-VM layered diagram (**2024 Q3d**, 8 marks):
+VM layered diagram:
 ```
 +----------------------------------------------------+
 | Guest apps  ┃ Host apps                            |
@@ -713,9 +800,9 @@ VM layered diagram (**2024 Q3d**, 8 marks):
 
 ---
 
-# Part 5 — Kernel Programming (os_03)
+## Part 5 — Kernel Programming (os_03)
 
-## 5.1 Simplified kernel loop
+### 5.1 Simplified kernel loop
 ```
 boot init;
 while (true) {
@@ -727,14 +814,14 @@ while (true) {
 }
 ```
 
-## 5.2 Two kernel execution contexts
+### 5.2 Two kernel execution contexts
 
 - **Process context**: kernel running on behalf of a syscall. Can sleep. Can access user data (via `copy_to_user` / `copy_from_user`).
 - **Interrupt context**: kernel running an ISR. **Cannot sleep**. Cannot access user data. Current process is whatever was running when the IRQ fired — unrelated.
 
 Golden rule: code reachable from an ISR must not sleep → no mutexes/semaphores in ISRs, only spinlocks.
 
-## 5.3 Kernel ↔ user data transfer
+### 5.3 Kernel ↔ user data transfer
 
 ```c
 unsigned long copy_to_user  (void __user *to, const void *from, unsigned long n);
@@ -742,7 +829,7 @@ unsigned long copy_from_user(void *to, const void __user *from, unsigned long n)
 ```
 Both return number of bytes that could NOT be copied (0 on success). **Never** just deref a user pointer in kernel code.
 
-## 5.4 Modules
+### 5.4 Modules
 
 | Command | Purpose |
 |---|---|
@@ -753,7 +840,7 @@ Both return number of bytes that could NOT be copied (0 on success). **Never** j
 
 Why modules? Add code to a running kernel without rebooting; load drivers only when hardware present (saves memory).
 
-## 5.5 Locking inside the kernel
+### 5.5 Locking inside the kernel
 
 | Primitive | Sleeps? | Use in IRQ? | API |
 |---|---|---|---|
@@ -763,11 +850,11 @@ Why modules? Add code to a running kernel without rebooting; load drivers only w
 
 Even data shared **only** between two process-context kernel threads still needs locks on SMP — they can truly run in parallel on different CPUs.
 
-## 5.6 `/proc` filesystem
+### 5.6 `/proc` filesystem
 
 Virtual directory; files have no on-disk existence. Read/write on a `/proc` file calls a kernel callback. Standard mechanism for kernel↔user information (debug, config, statistics).
 
-## 5.7 Kernel source tree
+### 5.7 Kernel source tree
 
 | Dir | Contents |
 |---|---|
@@ -781,9 +868,9 @@ Virtual directory; files have no on-disk existence. Read/write on a `/proc` file
 
 ---
 
-# Part 6 — Device Drivers (os_04)
+## Part 6 — Device Drivers (os_04)
 
-## 6.1 User view
+### 6.1 User view
 
 A device appears as a file in `/dev`. Manipulated through five syscalls:
 - `open` — make available
@@ -792,7 +879,7 @@ A device appears as a file in `/dev`. Manipulated through five syscalls:
 - `ioctl` — device-specific control (optional)
 - `close` — make unavailable
 
-## 6.2 Kernel view: `struct file_operations`
+### 6.2 Kernel view: `struct file_operations`
 
 ```c
 #include <linux/fs.h>
@@ -825,7 +912,7 @@ Syscall ↔ field:
 
 Minimum mandatory operations: open, read, write, release. `ioctl` is optional.
 
-## 6.3 Interrupt cycle for a device
+### 6.3 Interrupt cycle for a device
 
 1. Device raises IRQ.
 2. CPU dispatches to vector → handler.
@@ -834,7 +921,7 @@ Minimum mandatory operations: open, read, write, release. `ioctl` is optional.
    - Wakes processes blocked waiting for the transfer.
 4. Handler **clears the device's interrupt bit** (mandatory; otherwise no further interrupts).
 
-## 6.4 Top/bottom half split
+### 6.4 Top/bottom half split
 
 - **Top half**: in the IRQ handler. Only does the urgent: copy data device↔kernel buffer; schedule a software interrupt to run the bottom half; clear the IRQ bit.
 - **Bottom half**: scheduled later; still in interrupt context per these slides → still cannot sleep. Does the slow protocol/post-processing work and wakes waiting processes.
@@ -843,9 +930,9 @@ Why split? Interrupts must be short. Slow follow-up work moved out of the ISR ke
 
 ---
 
-# Part 7 — Processes (os_07)
+## Part 7 — Processes (os_07)
 
-## 7.1 Process states
+### 7.1 Process states
 
 ```
 new ──admit──► ready ──dispatch──► running ──exit──► terminated
@@ -857,7 +944,7 @@ new ──admit──► ready ──dispatch──► running ──exit──�
 ```
 Only one process per CPU is in `running` at any time.
 
-## 7.2 Process Control Block (PCB)
+### 7.2 Process Control Block (PCB)
 
 Per-process kernel struct holding:
 - Process state, PID
@@ -871,7 +958,7 @@ Linux: `struct task_struct`. Windows: `EPROCESS` (kernel) + `PEB` (user), per-th
 
 Inspect a Linux process: `/proc/<pid>/`.
 
-## 7.3 fork / exec / wait / exit
+### 7.3 fork / exec / wait / exit
 
 ```c
 #include <unistd.h>
@@ -896,17 +983,17 @@ else                { perror("fork"); }
 
 **fork doubles**: a loop `for (i=0;i<n;i++) fork();` produces **2ⁿ−1** child processes (total processes including parent = 2ⁿ).
 
-## 7.4 Copy-on-write (COW)
+### 7.4 Copy-on-write (COW)
 
 After `fork`, parent and child share physical pages **read-only**. On first write either side gets a private copy of that page. Avoids copying the whole address space — especially when `exec` follows quickly.
 
-## 7.5 Zombie, orphan, daemon
+### 7.5 Zombie, orphan, daemon
 
 - **Zombie**: child has exited; parent hasn't `wait`ed yet. Entry remains in process table holding exit status. Leaks PID slot. Fix: `wait`/`waitpid`, or `signal(SIGCHLD, SIG_IGN)` so kernel auto-reaps.
 - **Orphan**: parent died before child. Reparented to `init` (PID 1) which reaps it.
 - **Daemon**: long-running background process detached from terminal. Created by double `fork` + `setsid`.
 
-## 7.6 IPC
+### 7.6 IPC
 
 | Mechanism | Notes |
 |---|---|
@@ -916,7 +1003,7 @@ After `fork`, parent and child share physical pages **read-only**. On first writ
 | **Message queues** | `msgget/msgsnd/msgrcv` |
 | **Sockets** | bidirectional; UNIX-domain or network |
 
-## 7.7 Context switch
+### 7.7 Context switch
 
 1. Trap to kernel (timer interrupt or syscall).
 2. Save current process state into its PCB (registers, PC, stack pointer).
@@ -929,9 +1016,9 @@ After `fork`, parent and child share physical pages **read-only**. On first writ
 
 ---
 
-# Part 8 — Scheduling (os_08)
+## Part 8 — Scheduling (os_08)
 
-## 8.1 Criteria
+### 8.1 Criteria
 
 | Metric | Definition | Optimise |
 |---|---|---|
@@ -950,7 +1037,7 @@ Avg X        = (Σ X_i) / n
 Throughput   = n / (maxCompletion − minArrival)
 ```
 
-## 8.2 Algorithms
+### 8.2 Algorithms
 
 | Algorithm | Preempt? | Pick | Strength | Weakness |
 |---|---|---|---|---|
@@ -964,7 +1051,7 @@ Throughput   = n / (maxCompletion − minArrival)
 
 Burst-time prediction (SJF): `τ_{n+1} = α·t_n + (1−α)·τ_n`. α=1 → only last burst; α=0 → never adapt.
 
-## 8.3 Worked example — FCFS
+### 8.3 Worked example — FCFS
 
 | Process | Burst | (all arrive 0) |
 |---|---|---|
@@ -986,7 +1073,7 @@ Order P2, P3, P1:
 ```
 Waiting: 0+3+6 → **avg = 3** → demonstrates convoy effect.
 
-## 8.4 Worked example — SJF (non-preemptive)
+### 8.4 Worked example — SJF (non-preemptive)
 
 | P | Arrival | Burst |
 |---|---|---|
@@ -1006,7 +1093,7 @@ Waiting: 0+3+6 → **avg = 3** → demonstrates convoy effect.
 ```
 Waiting: P1=0, P2=8−2=6, P3=7−4=3, P4=12−5=7 → **avg = 4**.
 
-## 8.5 Worked example — SRTF (preemptive SJF), same table
+### 8.5 Worked example — SRTF (preemptive SJF), same table
 
 - t=0: P1 (rem 7).
 - t=2: P2 arrives (4) < P1 rem (5) → switch.
@@ -1022,7 +1109,7 @@ Waiting: P1=0, P2=8−2=6, P3=7−4=3, P4=12−5=7 → **avg = 4**.
 ```
 Completion: P1=16, P2=7, P3=5, P4=11. Turnaround: 16, 5, 1, 6. Waiting (= turnaround − burst): 9, 1, 0, 2 → **avg = 3**.
 
-## 8.6 Worked example — Round Robin, quantum q=4
+### 8.6 Worked example — Round Robin, quantum q=4
 
 Table from §8.3:
 ```
@@ -1033,7 +1120,7 @@ Waiting: P1=10−4=6 (paused 7..10), P2=4, P3=7 → **avg ≈ 5.67**.
 
 RR favours response time, not waiting time.
 
-## 8.7 Worked example — non-preemptive priority (lower number = higher)
+### 8.7 Worked example — non-preemptive priority (lower number = higher)
 
 | P | Burst | Prio |
 |---|---|---|
@@ -1050,7 +1137,7 @@ Order: P2, P5, P1, P3, P4.
 ```
 Waiting: 0, 1, 6, 16, 18 → **avg = 8.2**.
 
-## 8.8 Worked example — FCFS with blocking (2024 Q4c)
+### 8.8 Worked example — FCFS with blocking
 
 P1: CPU 4, BLOCK 6, CPU 6. P2: CPU 2, BLOCK 12, CPU 3. P3: CPU 10. All arrive t=0, FCFS.
 
@@ -1061,7 +1148,7 @@ P1: CPU 4, BLOCK 6, CPU 6. P2: CPU 2, BLOCK 12, CPU 3. P3: CPU 10. All arrive t=
 | P2 | Ready | Run | Blocked→Ready @ 18 | Ready | Run |
 | P3 | Ready | Ready | Run, Done @ 16 | — | — |
 
-## 8.9 Multiprocessor
+### 8.9 Multiprocessor
 
 - **SMP** = all CPUs equal & self-scheduling.
 - **Affinity**: soft (prefer current CPU) vs hard (`sched_setaffinity`). Keeps caches warm.
@@ -1069,7 +1156,7 @@ P1: CPU 4, BLOCK 6, CPU 6. P2: CPU 2, BLOCK 12, CPU 3. P3: CPU 10. All arrive t=
 
 Linux: per-CPU ready queue + CFS (Completely Fair Scheduler) — tree of processes ordered by virtual runtime allocated so far; pick the leftmost (least runtime). Priorities = different rates of accumulating virtual runtime.
 
-## 8.10 Common pitfalls
+### 8.10 Common pitfalls
 
 - Waiting time excludes I/O time — only ready-queue time.
 - For preemptive algorithms recompute decisions on every arrival and completion.
@@ -1079,9 +1166,9 @@ Linux: per-CPU ready queue + CFS (Completely Fair Scheduler) — tree of process
 
 ---
 
-# Part 9 — Memory Management (os_05)
+## Part 9 — Memory Management (os_05)
 
-## 9.1 Address binding
+### 9.1 Address binding
 
 | When | Means |
 |---|---|
@@ -1091,7 +1178,7 @@ Linux: per-CPU ready queue + CFS (Completely Fair Scheduler) — tree of process
 
 Logical (program) vs physical (hardware) addresses; MMU translates at run time.
 
-## 9.2 Fragmentation
+### 9.2 Fragmentation
 
 - **External**: holes between allocations; collectively enough free space but no contiguous chunk.
 - **Internal**: allocated block slightly larger than needed; unused tail wasted.
@@ -1103,7 +1190,7 @@ Allocation strategies for variable-size holes:
 - **Best-fit** — smallest hole that fits.
 - **Buddy system** — only powers of 2; split and recombine.
 
-## 9.3 Paging
+### 9.3 Paging
 
 - Logical addr = `<page number p, offset d>`; physical = `<frame f, offset d>`.
 - Page table at index `p` gives frame `f` + control/protection bits.
@@ -1114,7 +1201,7 @@ Allocation strategies for variable-size holes:
 
 Example: T=200 ns, t=2 ns, h=0.75 → `EMAT = 2 + 1.25·200 = 252 ns`.
 
-## 9.4 Segmentation
+### 9.4 Segmentation
 
 - Logical addr = `<segment s, offset d>`.
 - Segment table holds `<Control, Base, Limit>`.
@@ -1122,11 +1209,11 @@ Example: T=200 ns, t=2 ns, h=0.75 → `EMAT = 2 + 1.25·200 = 252 ns`.
 - Physical = `Base + d`.
 - Segments map to program structure: code (shareable, RO), data (per-instance), stack, symbol table.
 
-## 9.5 Combined paging + segmentation
+### 9.5 Combined paging + segmentation
 
 Logical = `<s, p, d>`. Segment table → base of page table; page-table lookup → frame; final addr = `<f, d>`. Used by Intel 80386 and later.
 
-## 9.6 Virtual memory & demand paging
+### 9.6 Virtual memory & demand paging
 
 - Each PTE has **valid/invalid** bit. Access to invalid page → **page fault** → kernel's pager loads it from disk.
 - **Page-fault rate** `p` required for ≤10% slowdown:
@@ -1134,22 +1221,22 @@ Logical = `<s, p, d>`. Segment table → base of page table; page-table lookup �
   - SSD (60 µs ≈ 1,000× RAM): `p < 10⁻⁴`
 - `EAT = (1−p)·t_mem + p·t_pagefault`.
 
-## 9.7 Page replacement
+### 9.7 Page replacement
 
-### FIFO
+#### FIFO
 Replace the page resident the longest. **Belady's anomaly**: more frames can produce **more** faults.
 
-### OPT (optimal)
+#### OPT (optimal)
 Replace the page whose next reference is furthest in the future. **Not implementable**; lower bound only.
 
-### LRU
+#### LRU
 Replace the page unused for the longest time. Expensive to implement exactly (HW counter or stack).
 
-### Second-chance (Clock)
+#### Second-chance (Clock)
 - HW sets a reference bit on each access.
 - Walk FIFO order. If victim's ref-bit = 1: clear it and give second chance. If = 0: evict.
 
-### Worked FIFO trace (2024 Q4b, 4 frames)
+#### Worked FIFO trace (4 frames)
 
 Reference: `7,1,0,3,0,2,6,4,5,3,6,2,4,2,6,1,7,0,1`. Initial four already filled `[7,1,0,3]`. Continue:
 
@@ -1173,10 +1260,10 @@ Reference: `7,1,0,3,0,2,6,4,5,3,6,2,4,2,6,1,7,0,1`. Initial four already filled 
 
 Total = **14 page faults** (including the 4 cold misses).
 
-### Stack algorithms
+#### Stack algorithms
 LRU and OPT do **not** suffer Belady's anomaly. FIFO does. Exam favourite.
 
-## 9.8 Thrashing
+### 9.8 Thrashing
 
 CPU spends more time paging than executing. Detect: high disk I/O + low CPU.
 
@@ -1190,7 +1277,7 @@ Countermeasures:
 - **Working-set model** (Denning): WS(Δ) = pages touched in the last Δ references. Keep only WS in memory.
 - **Page-Fault Frequency (PFF)**: if a process's fault rate > upper bound → give it more frames; < lower bound → take frames away.
 
-## 9.9 Linux memory specifics
+### 9.9 Linux memory specifics
 
 - Only 4 segments: kernel code, kernel data, user code, user data.
 - 32-bit split: kernel ≥ `0xC0000000` (top 1 GB), user `0..0xBFFFFFFF` (3 GB).
@@ -1200,9 +1287,9 @@ Countermeasures:
 
 ---
 
-# Part 10 — Synchronisation (os_06)
+## Part 10 — Synchronisation (os_06)
 
-## 10.1 Critical-section problem
+### 10.1 Critical-section problem
 
 Solution criteria (must memorise):
 1. **Mutual exclusion** — at most one in CS.
@@ -1211,7 +1298,7 @@ Solution criteria (must memorise):
 
 Assumptions: each process runs at non-zero speed; no assumption about relative speeds.
 
-## 10.2 Race example (slide 6, count=5)
+### 10.2 Race example (slide 6, count=5)
 
 ```
 P: r1 = count       (r1=5)
@@ -1222,7 +1309,7 @@ P: count = r1       (count=6)
 C: count = r2       (count=4)   ← lost update
 ```
 
-## 10.3 Naive 2-process attempt (broken)
+### 10.3 Naive 2-process attempt (broken)
 
 ```c
 is_in[i] = FALSE;
@@ -1235,7 +1322,7 @@ do {
 ```
 Fails mutual exclusion.
 
-## 10.4 Peterson's algorithm (2 processes, software-only)
+### 10.4 Peterson's algorithm (2 processes, software-only)
 
 ```c
 do {
@@ -1248,7 +1335,7 @@ do {
 ```
 Satisfies all three criteria *if* loads/stores are atomic. Modern CPUs reorder → memory barriers needed in practice.
 
-## 10.5 Hardware support
+### 10.5 Hardware support
 
 ```c
 boolean TestAndSet(boolean *t) {     // atomic
@@ -1263,7 +1350,7 @@ do { while (TestAndSet(&lock)); /* CS */ lock = FALSE; } while (1);
 ```
 Mutual exclusion: yes. **Bounded waiting: no** (starvation possible). On uniprocessor, *disabling interrupts* also works — but unacceptable on SMP (latency to coordinate cores, kills responsiveness).
 
-## 10.6 Semaphores
+### 10.6 Semaphores
 
 ```c
 typedef struct { int count; Queue list; } Semaphore;
@@ -1284,7 +1371,7 @@ void signal(Semaphore *S) {
 
 Linux kernel mapping: `mutex_lock` = `wait`; `mutex_unlock` = `signal`. `down_read`/`down_write` = RW semaphore.
 
-## 10.7 Bounded buffer (producer/consumer)
+### 10.7 Bounded buffer (producer/consumer)
 
 ```c
 sem_t mutex = 1, empty = N, full = 0;
@@ -1301,7 +1388,7 @@ signal(mutex); signal(empty);
 ```
 Always acquire the resource-counting semaphore (`empty`/`full`) **before** `mutex`, else deadlock.
 
-## 10.8 Readers / Writers (readers-preference)
+### 10.8 Readers / Writers (readers-preference)
 
 ```c
 sem_t mutex = 1, wrt = 1; int read_count = 0;
@@ -1322,7 +1409,7 @@ signal(mutex);
 ```
 Multiple readers concurrently. Writers exclusive. **Starves writers** under continuous reads.
 
-## 10.9 Deadlock with semaphores
+### 10.9 Deadlock with semaphores
 
 ```c
 S = Q = 1;
@@ -1331,19 +1418,19 @@ P2: wait(Q); wait(S); ...; signal(S); signal(Q);
 ```
 Interleave so each takes one → both block. Cure: consistent ordering.
 
-## 10.10 Priority inversion
+### 10.10 Priority inversion
 
 Low-priority task holds a lock the high-priority task needs; a medium-priority task preempts the low holder → high waits indefinitely. Famous case: Mars Pathfinder. Standard cure: **priority inheritance** (lock's holder temporarily inherits the highest waiter's priority).
 
-## 10.11 Missing-wakeup problem
+### 10.11 Missing-wakeup problem
 
 If a thread checks "should I sleep?" then is preempted before actually sleeping, a `wakeup` can be lost. Cure: kernel releases the lock *inside* `sleep()` after committing to sleep — atomic sleep-and-release. (This is what `pthread_cond_wait` does.)
 
 ---
 
-# Part 11 — File Systems (os_09)
+## Part 11 — File Systems (os_09)
 
-## 11.1 Logical vs physical view
+### 11.1 Logical vs physical view
 
 - Logical (programmer): tree of files + read/write/mkdir.
 - Physical: sequence of blocks on a device.
@@ -1351,7 +1438,7 @@ If a thread checks "should I sleep?" then is preempted before actually sleeping,
 
 Speed (not capacity) is the bottleneck.
 
-## 11.2 File allocation methods
+### 11.2 File allocation methods
 
 - **Contiguous**: file occupies consecutive blocks. Fast random access; external fragmentation; bad for growing files.
 - **Linked**: each block holds pointer to next. No fragmentation; random access is O(n).
@@ -1359,7 +1446,7 @@ Speed (not capacity) is the bottleneck.
 
 Disk units: **sector** ≈ 512 B (= "block"); **cluster** = multiple sectors (factor of 1, 2, 4, …, 128).
 
-## 11.3 FAT (Microsoft, exam-favourite case study)
+### 11.3 FAT (Microsoft, exam-favourite case study)
 
 - A single **File Allocation Table** stores a linked list of cluster indices per file. Each entry contains the index of the next cluster (or `FFFF` for end-of-chain).
 - FAT16 disk layout:
@@ -1381,13 +1468,13 @@ Val: 0003 0004 0006 0000 FFFF 0008 0009 FFFF 0000 0000 000F 0010 0000 000D FFFF
 ```
 File A: 2→3→4→6. File B: 7→8→9. File C: C→F→D→10.
 
-## 11.4 Caching, transactions, journalling
+### 11.4 Caching, transactions, journalling
 
 - Directory + recently-used blocks cached in RAM; periodically flushed.
 - Crash before flush → inconsistency (why "shutdown properly" exists).
 - **Journalling FS**: defines transaction points; log every write op; after crash replay log up to last transaction.
 
-## 11.5 Disk access
+### 11.5 Disk access
 
 `Disk access time = seek + latency + transfer`.
 - **Seek**: head moves to correct track.
@@ -1403,25 +1490,25 @@ Sched algorithms (assume requests for cylinders X1, X2, …):
 | **SCAN** | Sweep to one edge then reverse | "Elevator" |
 | **LOOK** | Like SCAN but reverse at last *request*, not edge | More efficient |
 
-## 11.6 Swap space
+### 11.6 Swap space
 
 - On a separate partition, *not* in a normal filesystem.
 - No inodes/FAT — uses speed-optimised block algorithms; accepts space inefficiency.
 
-## 11.7 Linux VFS
+### 11.7 Linux VFS
 
 - Common interface for ext, vfat, NTFS, …
 - Maintains inodes, dentry cache, superblocks (one per mount).
 - All syscalls go through VFS, which dispatches to the underlying FS driver.
 
-## 11.8 Linux disk scheduler
+### 11.8 Linux disk scheduler
 
 - **CFQ** (Completely Fair Queuing): per-process queue, served round-robin (SCAN inside each).
 - **No-op**: FIFO; suitable for SSDs (uniform access — no benefit from reordering).
 
 ---
 
-# Part 12 — Android specifics (os_10)
+## Part 12 — Android specifics (os_10)
 
 | Topic | Detail |
 |---|---|
@@ -1455,7 +1542,7 @@ Android stack (canonical layering):
 
 ---
 
-# Part 13 — Definitions you must have ready (4–6 mark questions)
+## Part 13 — Definitions you must have ready (4–6 mark questions)
 
 | Term | One-liner |
 |---|---|
@@ -1491,18 +1578,18 @@ Android stack (canonical layering):
 
 ---
 
-# Part 14 — High-yield exam tricks
+## Part 14 — High-yield exam tricks
 
 - **fork() count**: `for (i=0;i<n;i++) fork();` ⇒ **2ⁿ−1** *child* processes (total = 2ⁿ).
 - **Page replacement traces**: tabulate; mark hit/miss; track victim; remember FIFO can have anomalies.
-- **Privilege check** (Week 5 Q2): set timer YES, read clock NO, clear memory YES, issue trap NO (the way IN), disable IRQs YES, modify dev table YES, switch mode YES (only via trap), access I/O YES.
+- **Privilege check**: set timer YES, read clock NO, clear memory YES, issue trap NO (the way IN), disable IRQs YES, modify dev table YES, switch mode YES (only via trap), access I/O YES.
 - **VM swap-time arithmetic**: 200 KB @ 2 MB/s = 100 ms transfer + 15 ms latency = ~115 ms/direction.
 - **TLB EMAT**: `EMAT = t + (2 − h)·T` for hit-ratio h and TLB lookup t.
 - **fork race trace**: don't forget that *both* parent and child continue from the line after fork; output ordering is non-deterministic.
 
 ---
 
-# Part 15 — Code examples in `code/`
+## Part 15 — Code examples in `code/`
 
 | File | Demonstrates |
 |---|---|
@@ -1535,9 +1622,9 @@ Android stack (canonical layering):
 
 ---
 
-# Part 16 — Common code patterns to memorise
+## Part 16 — Common code patterns to memorise
 
-### Read a file char by char
+#### Read a file char by char
 ```c
 FILE *fp = fopen("in.txt", "r");
 if (!fp) { perror("fopen"); exit(1); }
@@ -1545,7 +1632,7 @@ int c; while ((c = getc(fp)) != EOF) putc(c, stdout);
 fclose(fp);
 ```
 
-### Allocate, populate, free
+#### Allocate, populate, free
 ```c
 int n = N;
 int *p = malloc(n * sizeof *p);
@@ -1555,7 +1642,7 @@ for (int i = 0; i < n; i++) p[i] = i;
 free(p);
 ```
 
-### Singly-linked list traverse + free
+#### Singly-linked list traverse + free
 ```c
 Node *cur = head;
 while (cur) {
@@ -1566,7 +1653,7 @@ while (cur) {
 }
 ```
 
-### Priority enqueue (2023 Q1c)
+#### Priority enqueue
 ```c
 int enqueue(NODE **queue, NODE *p) {
     while (*queue && (*queue)->priority >= p->priority)
@@ -1577,7 +1664,7 @@ int enqueue(NODE **queue, NODE *p) {
 }
 ```
 
-### Producer/consumer with one mutex (2025 Q2b)
+#### Producer/consumer with one mutex
 ```c
 pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
 int requests[N], count = 0;
@@ -1601,7 +1688,7 @@ void *consumer(void *_) {
 }
 ```
 
-### Read-write lock list (max parallelism, week 4 Q8 style)
+#### Read-write lock list (max parallelism)
 ```c
 pthread_rwlock_t lock = PTHREAD_RWLOCK_INITIALIZER;
 
@@ -1618,7 +1705,7 @@ void insert(int v) {
 }
 ```
 
-### Kernel driver skeleton
+#### Kernel driver skeleton
 ```c
 #include <linux/module.h>
 #include <linux/fs.h>
@@ -1643,7 +1730,7 @@ module_init(my_init); module_exit(my_exit);
 MODULE_LICENSE("GPL");
 ```
 
-### fork-exec-wait
+#### fork-exec-wait
 ```c
 pid_t pid = fork();
 if (pid < 0)        { perror("fork"); exit(1); }
@@ -1654,11 +1741,11 @@ else                { int s; waitpid(pid, &s, 0);
 
 ---
 
-# Part 17 — Coursework patterns (high-value, examined in practice)
+## Part 17 — Coursework patterns (high-value, examined in practice)
 
 These are the patterns from the two assignments. The exam draws on them directly — same APIs, same locking, same memory rules.
 
-## 17.1 The `processRequest` pattern (Ex1 firewall server)
+### 17.1 The `processRequest` pattern (Ex1 firewall server)
 
 ```c
 char *processRequest(char *request);
@@ -1682,7 +1769,7 @@ default:  return strdup("Illegal request");
 }
 ```
 
-## 17.2 Nested rwlock for max parallelism (Ex1)
+### 17.2 Nested rwlock for max parallelism (Ex1)
 
 The firewall server uses a **two-level lock** structure:
 - A global `pthread_rwlock_t mut` over the rule list.
@@ -1714,15 +1801,13 @@ Lock conventions:
 - **L**, **R**: rdlock the appropriate list.
 - **F** (free all): only called when no other requests in flight (per spec) → no locking needed.
 
-## 17.3 Memory rules from the assignment (verbatim)
+### 17.3 Memory rules from the assignment
 
-> "Your server program should be thread safe, maximise the degree of concurrency and not contain any memory leaks except for the memory allocated for the return of the function processRequest."
-
-> "We will test for memory leaks by issuing requests followed by a request to delete all rules. The test program releases all memory for the responses and checks whether the output of valgrind contains *All heap blocks were freed -- no leaks are possible*."
+No leaks are allowed apart from each `processRequest` response. Leak tests delete all rules, free every response and expect valgrind to report *All heap blocks were freed -- no leaks are possible*.
 
 Take-home: every `malloc`/`strdup`/`realloc` in your code must be matched by a `free` somewhere, with the sole exception of the `processRequest` return value (caller's job).
 
-## 17.4 Kernel module skeleton (Ex2 + week10 driver)
+### 17.4 Kernel module skeleton (Ex2 + week10 driver)
 
 ```c
 #include <linux/module.h>
@@ -1747,7 +1832,7 @@ Load: `sudo insmod foo.ko`. Unload: `sudo rmmod foo`. Inspect: `lsmod`, `dmesg |
 
 `printk` levels: `KERN_INFO`, `KERN_ALERT`, `KERN_WARNING`, `KERN_ERR`. Output goes to `/var/log/kern.log` and is visible via `dmesg`.
 
-## 17.5 `/proc` file skeleton (from procFile/kernelWrite.c + ex2)
+### 17.5 `/proc` file skeleton (from procFile/kernelWrite.c + ex2)
 
 ```c
 #include <linux/proc_fs.h>
@@ -1798,7 +1883,7 @@ char cmd;
 if (get_user(cmd, buf)) return -EFAULT;     // get_user / put_user for 1-8 bytes
 ```
 
-## 17.6 Kernel-side data transfer
+### 17.6 Kernel-side data transfer
 
 | Function | Direction | When |
 |---|---|---|
@@ -1809,7 +1894,7 @@ if (get_user(cmd, buf)) return -EFAULT;     // get_user / put_user for 1-8 bytes
 
 All return **0 on success**, non-zero (= bytes not copied) on fault. On fault: `return -EFAULT;` after cleanup.
 
-## 17.7 Kernel memory allocation
+### 17.7 Kernel memory allocation
 
 | Function | Use |
 |---|---|
@@ -1820,7 +1905,7 @@ All return **0 on success**, non-zero (= bytes not copied) on fault. On fault: `
 
 Use `GFP_KERNEL` for process-context kernel code; `GFP_ATOMIC` for IRQ/spinlock-held code.
 
-## 17.8 Kernel locking quick reference
+### 17.8 Kernel locking quick reference
 
 ```c
 /* Read-write semaphore (sleeping) */
@@ -1846,7 +1931,7 @@ spin_lock(&lock); /* ... */ spin_unlock(&lock);
 
 **Use a spinlock if** the critical section is reachable from an IRQ handler or you hold it while interrupts are disabled. Otherwise use a mutex or rwsem.
 
-## 17.9 Exclusive-open pattern (ex2 + week10 char device)
+### 17.9 Exclusive-open pattern (ex2 + week10 char device)
 
 Only one process may hold the device/file open at a time:
 ```c
@@ -1868,7 +1953,7 @@ static int procfs_close(struct inode *i, struct file *f) {
 ```
 - Return `-EAGAIN` if busy (or `-EBUSY` — character driver in week10 uses `-EBUSY`).
 
-## 17.10 Character device driver skeleton (week10)
+### 17.10 Character device driver skeleton (week10)
 
 ```c
 #include <linux/cdev.h>
@@ -1938,7 +2023,7 @@ while (length && *msg_Ptr) {
 return bytes_read;
 ```
 
-## 17.11 Netfilter hook (ex2 firewall extension)
+### 17.11 Netfilter hook (ex2 firewall extension)
 
 ```c
 #include <linux/netfilter.h>
@@ -1983,7 +2068,7 @@ void cleanup_module(void) {
 Verdicts: `NF_ACCEPT`, `NF_DROP`, `NF_STOLEN`, `NF_QUEUE`, `NF_REPEAT`.
 Hook points: `NF_INET_LOCAL_IN`, `NF_INET_LOCAL_OUT`, `NF_INET_FORWARD`, `NF_INET_PRE_ROUTING`, `NF_INET_POST_ROUTING`.
 
-## 17.12 Finding the executable that owns a packet (ex2 hint)
+### 17.12 Finding the executable that owns a packet (ex2 hint)
 
 Inside the netfilter hook, `current` points to the process struct of the task that generated the packet (only valid in process context):
 ```c
@@ -1994,7 +2079,7 @@ kern_path(path, LOOKUP_FOLLOW, &p);     // follow the symlink
 path_put(&p);
 ```
 
-## 17.13 Kernel error codes (return as negative ints)
+### 17.13 Kernel error codes (return as negative ints)
 
 | Code | Meaning | Typical use |
 |---|---|---|
@@ -2009,7 +2094,7 @@ path_put(&p);
 
 User space sees positive values in `errno` after these are returned. `perror`/`strerror` to display.
 
-## 17.14 vfork (alternative to fork)
+### 17.14 vfork (alternative to fork)
 
 ```c
 pid_t pid = vfork();      // like fork(), but parent BLOCKS until child execs or exits
@@ -2018,7 +2103,7 @@ pid_t pid = vfork();      // like fork(), but parent BLOCKS until child execs or
 - Child must call `_exit` or `exec*` — must not return from the calling function or modify variables.
 - Cheaper than `fork` historically, but COW has made `fork` cheap enough that `vfork` is mostly obsolete.
 
-## 17.15 Threads + arg lifetime gotcha (`threadtest.c` vs `threadtestInt.c`)
+### 17.15 Threads + arg lifetime gotcha (`threadtest.c` vs `threadtestInt.c`)
 
 Passing a `char*` works easily because the C string literal lives forever:
 ```c
@@ -2031,7 +2116,7 @@ pthread_create(&t, NULL, fn, (void *)&val); // OK only because main waits via jo
 ```
 If `main` had returned before the thread read `*val`, the stack frame would be gone. **Rule**: for thread args, either pass a malloc'd struct or rely on the caller staying alive (only safe when followed by `pthread_join`).
 
-## 17.16 Makefile patterns (from week3_hello_makefile)
+### 17.16 Makefile patterns (from week3_hello_makefile)
 
 ```makefile
 CFLAGS = -Wall -Werror -g -fdiagnostics-color=always
@@ -2061,7 +2146,7 @@ Recursive vs simple assignment:
 - `=` is **lazy** (evaluated on use, may recurse)
 - `:=` is **immediate** (evaluated at parse time)
 
-## 17.17 `getline` pattern for reading lines (firewallSetup)
+### 17.17 `getline` pattern for reading lines (firewallSetup)
 
 ```c
 FILE *fp = fopen(name, "r");
@@ -2076,7 +2161,7 @@ fclose(fp);
 - `getline` reallocates `line` as needed. You must `free(line)` at the end.
 - Returns `-1` on EOF or error.
 
-## 17.18 `stat` for checking file properties (firewallSetup)
+### 17.18 `stat` for checking file properties (firewallSetup)
 
 ```c
 #include <sys/stat.h>
@@ -2089,21 +2174,21 @@ if (sb.st_mode & S_IXUSR) { /* executable by owner */ }
 
 ---
 
-# Part 18 — Things commonly seen but easy to forget
+## Part 18 — Things commonly seen but easy to forget
 
-## 18.1 `register_chrdev` major numbers
+### 18.1 `register_chrdev` major numbers
 
 - `register_chrdev(0, name, &fops)` returns the *auto-assigned* major number (positive) or a negative errno.
 - `register_chrdev(N, name, &fops)` registers explicitly under major N.
 - `unregister_chrdev(major, name)` pairs with it.
 
-## 18.2 `MKDEV` and dev_t
+### 18.2 `MKDEV` and dev_t
 
 - `dev_t` is a 32-bit type holding both major (top 12 bits) and minor (bottom 20 bits) numbers.
 - `MKDEV(major, minor)` builds a `dev_t`.
 - `MAJOR(dev)` and `MINOR(dev)` extract.
 
-## 18.3 The class_create / device_create pair
+### 18.3 The class_create / device_create pair
 
 Modern Linux uses sysfs to expose devices to userspace:
 ```
@@ -2113,11 +2198,11 @@ device_create(class, parent, devNo, drvdata, "chardev")
 ```
 Always pair create with destroy in cleanup_module, in reverse order.
 
-## 18.4 `try_module_get` / `module_put`
+### 18.4 `try_module_get` / `module_put`
 
 Bumps and decrements the module reference count. If the count is non-zero, `rmmod` refuses to unload. Use in `open`/`release` to prevent rmmod while file descriptors are still in use.
 
-## 18.5 Threaded server pattern with detached threads
+### 18.5 Threaded server pattern with detached threads
 
 Detached threads auto-free their resources — no `pthread_join` needed:
 ```c
@@ -2131,7 +2216,7 @@ pthread_create(&tid, &a, handler, arg);
 
 ---
 
-## Cross-cutting cheat-sheet (one-liners)
+### Cross-cutting cheat-sheet (one-liners)
 
 | Concept | Key Fact |
 |---|---|
